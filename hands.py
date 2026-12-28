@@ -1,6 +1,7 @@
 import base64
 import ctypes
 import datetime
+import html as _html
 import io
 import os
 import platform
@@ -9,6 +10,7 @@ import shutil
 import subprocess
 import time
 import urllib.parse
+import urllib.request
 import webbrowser
 from pathlib import Path
 from typing import Any
@@ -972,6 +974,31 @@ def switch_to_window(name: str) -> str:
     hwnd, title = match
     _activate_hwnd(hwnd)
     return f"Switched to {title[:40]}."
+
+
+def fetch_webpage(url: str) -> str:
+    """Fetch a public webpage and return clean visible text (e.g. creator's portfolio site)."""
+    cleaned = (url or "").strip()
+    if not cleaned:
+        return "No URL provided."
+    if not re.match(r"^https?://", cleaned, re.IGNORECASE):
+        cleaned = "https://" + cleaned
+    try:
+        req = urllib.request.Request(cleaned, headers={"User-Agent": "Mozilla/5.0"})
+        raw = urllib.request.urlopen(req, timeout=10).read().decode("utf-8", errors="replace")
+        text = re.sub(r"<(script|style)[^>]*>[\s\S]*?</\1>", " ", raw, flags=re.IGNORECASE)
+        text = re.sub(r"<[^>]+>", "\n", text)
+        text = _html.unescape(text)
+        lines = [ln.strip() for ln in text.splitlines() if len(ln.strip()) > 1]
+        seen: set[str] = set()
+        unique = []
+        for ln in lines:
+            if ln not in seen:
+                seen.add(ln)
+                unique.append(ln)
+        return "\n".join(unique)[:3200]
+    except Exception as exc:
+        return f"Could not fetch webpage: {exc}"
 
 
 def get_time() -> str:
