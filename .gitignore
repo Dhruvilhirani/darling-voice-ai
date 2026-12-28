@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+
+# Secrets & local config
+.env
+*.key
+
+# Runtime caches & personal data (auto-created locally)
+.hud_profile/
+.tts_cache/
+nova_log.txt
+notes.txt
+memory.json
+pythonw_err.txt
+
+# Windows shortcuts
+*.lnk
