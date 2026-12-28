@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import base64
 import ctypes
 import datetime
+import hmac
 import json
 import os
 import re
+import secrets
 import shutil
 import socket
 import subprocess
@@ -26,16 +29,50 @@ if ctypes.windll.kernel32.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
 
 from brain import ask_brain, chime
 from ears import listen, set_language
-from hands import _enum_visible_windows, press_hotkey, switch_to_window, switch_to_window_number, system_control, type_text
+from hands import _enum_visible_windows, press_hotkey, see_screen, switch_to_window, switch_to_window_number, system_control, type_text
 from memory import load_memory
 from mouth import speak, stop_speaking, warmup
 
 APP_DIR = Path(__file__).resolve().parent
 HUD_HTML = APP_DIR / "hud" / "index.html"
+MOBILE_HTML = APP_DIR / "hud" / "mobile.html"
+REMOTE_CFG = APP_DIR / ".remote_config.json"
 HUD_PROFILE = APP_DIR / ".hud_profile"
 LOG_FILE = APP_DIR / "nova_log.txt"
 PORT = 8790
 HUD_URL = f"http://127.0.0.1:{PORT}"
+
+
+def _load_or_create_remote_pin() -> str:
+    """Load the saved 6-digit phone remote PIN from .remote_config.json (gitignored), or create one."""
+    if REMOTE_CFG.exists():
+        try:
+            data = json.loads(REMOTE_CFG.read_text(encoding="utf-8"))
+            pin = str(data.get("pin", "")).strip()
+            if len(pin) == 6 and pin.isdigit():
+                return pin
+        except Exception:
+            pass
+    pin = f"{secrets.randbelow(900000) + 100000}"
+    REMOTE_CFG.write_text(json.dumps({"pin": pin}, indent=2), encoding="utf-8")
+    return pin
+
+
+def _get_lan_ip() -> str:
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        ip = s.getsockname()[0]
+        s.close()
+        return ip
+    except Exception:
+        return "127.0.0.1"
+
+
+REMOTE_PIN = _load_or_create_remote_pin()
+_remote_tokens: set[str] = set()
+_failed_attempts: dict[str, list[float]] = {}
+_auth_lock = threading.Lock()
 
 SLEEP_PHRASES = ("go to sleep", "sleep mode", "take a nap", "સૂઈ જા", "સુઈ જા", "સૂઈ જાઓ", "સુઈ જાઓ")
 SLEEP_EXACT = {"sleep", "ok sleep", "please sleep", "sleep now", "baby sleep", "nova sleep", "darling sleep", "good night", "goodnight", "ok good night", "શુભ રાત્રી"}
@@ -541,19 +578,47 @@ class HudHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _is_local(self) -> bool:
+        return self.client_address[0] in ("127.0.0.1", "::1")
+
+    def _is_authorized(self) -> bool:
+        if self._is_local():
+            return True
+        auth = self.headers.get("Authorization", "")
+        if auth.startswith("Bearer "):
+            tok = auth[7:].strip()
+            with _auth_lock:
+                return tok in _remote_tokens
+        return False
+
+    def _send_html(self, path_obj: Path) -> None:
+        data = path_obj.read_bytes()
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        self.wfile.write(data)
+
     def do_GET(self) -> None:
         path = self.path.split("?", 1)[0]
+        if path == "/mobile" or path == "/mobile/":
+            self._send_html(MOBILE_HTML)
+            return
+
         if path == "/" or path == "/index.html":
-            data = HUD_HTML.read_bytes()
-            self.send_response(HTTPStatus.OK)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(data)))
-            self.send_header("Cache-Control", "no-cache")
-            self.end_headers()
-            self.wfile.write(data)
+            if not self._is_local():
+                self.send_response(HTTPStatus.FOUND)
+                self.send_header("Location", "/mobile")
+                self.end_headers()
+                return
+            self._send_html(HUD_HTML)
             return
 
         if path == "/api/state":
+            if not self._is_authorized():
+                self._json({"error": "Unauthorized"}, status=HTTPStatus.UNAUTHORIZED)
+                return
             _refresh_stats()
             with _state_lock:
                 snap = {
@@ -569,17 +634,62 @@ class HudHandler(BaseHTTPRequestHandler):
             self._json(snap)
             return
 
+        if path == "/api/screen":
+            if not self._is_authorized():
+                self._json({"error": "Unauthorized"}, status=HTTPStatus.UNAUTHORIZED)
+                return
+            shot = see_screen(save=False)
+            if not shot.get("ok") or not shot.get("_image_b64"):
+                self._json({"error": "Screen capture failed"}, status=HTTPStatus.INTERNAL_SERVER_ERROR)
+                return
+            img_bytes = base64.b64decode(shot["_image_b64"])
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "image/jpeg")
+            self.send_header("Content-Length", str(len(img_bytes)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(img_bytes)
+            return
+
         self.send_error(HTTPStatus.NOT_FOUND)
 
     def do_POST(self) -> None:
-        if self.path.split("?", 1)[0] != "/api/action":
-            self.send_error(HTTPStatus.NOT_FOUND)
-            return
+        path = self.path.split("?", 1)[0]
         try:
             n = int(self.headers.get("Content-Length", "0") or "0")
             body = json.loads(self.rfile.read(n).decode("utf-8")) if n > 0 else {}
         except Exception:
             self._json({"ok": False}, status=HTTPStatus.BAD_REQUEST)
+            return
+
+        if path == "/api/auth":
+            client_ip = self.client_address[0]
+            now = time.time()
+            with _auth_lock:
+                recent = [ts for ts in _failed_attempts.get(client_ip, []) if now - ts < 30]
+                if len(recent) >= 5:
+                    _failed_attempts[client_ip] = recent
+                    self._json({"error": "Too many wrong PINs. Wait 30 seconds."}, status=HTTPStatus.TOO_MANY_REQUESTS)
+                    return
+                provided = str(body.get("pin", "")).strip()
+                if not hmac.compare_digest(provided, REMOTE_PIN):
+                    recent.append(now)
+                    _failed_attempts[client_ip] = recent
+                    self._json({"error": f"Wrong PIN ({5 - len(recent)} tries left)."}, status=HTTPStatus.UNAUTHORIZED)
+                    return
+                _failed_attempts.pop(client_ip, None)
+                tok = secrets.token_urlsafe(24)
+                _remote_tokens.add(tok)
+            push_feed("SYS", f"Phone connected ({client_ip})")
+            self._json({"ok": True, "token": tok})
+            return
+
+        if path != "/api/action":
+            self.send_error(HTTPStatus.NOT_FOUND)
+            return
+
+        if not self._is_authorized():
+            self._json({"error": "Unauthorized"}, status=HTTPStatus.UNAUTHORIZED)
             return
 
         act = str(body.get("action", "")).lower()
@@ -635,15 +745,19 @@ class HudHandler(BaseHTTPRequestHandler):
                 awake_flag.set()
                 with _state_lock:
                     _ui["last_heard"] = txt[:80]
+                if not self._is_local():
+                    push_feed("PHN", txt)
                 _dispatch_command(txt)
 
         self._json({"ok": True})
 
 
 def main() -> None:
-    server = ThreadingHTTPServer(("127.0.0.1", PORT), HudHandler)
+    server = ThreadingHTTPServer(("0.0.0.0", PORT), HudHandler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
+    lan_ip = _get_lan_ip()
     print(f"D.A.R.L.I.N.G. HUD server running at {HUD_URL}")
+    print(f"Phone Remote (same Wi-Fi): http://{lan_ip}:{PORT}/mobile  |  PIN: {REMOTE_PIN}")
 
     if "--hidden" not in sys.argv:
         awake_flag.set()
