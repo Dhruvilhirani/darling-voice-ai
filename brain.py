@@ -13,6 +13,7 @@ from hands import (
     clear_notes,
     clipboard_action,
     close_app,
+    fetch_webpage,
     get_time,
     list_open_windows,
     manage_files,
@@ -372,6 +373,16 @@ TOOLS = [
     },
     {
         "type": "function",
+        "name": "fetch_webpage",
+        "description": "Fetch live text from a public webpage URL (such as the creator's portfolio at https://sites.google.com/view/dhruvil-hirani).",
+        "parameters": {
+            "type": "object",
+            "properties": {"url": {"type": "string"}},
+            "required": ["url"],
+        },
+    },
+    {
+        "type": "function",
         "name": "get_time",
         "description": "Get the current local time and date.",
         "parameters": {"type": "object", "properties": {}},
@@ -418,6 +429,7 @@ HANDS = {
     "clipboard_action": clipboard_action,
     "see_screen": see_screen,
     "run_powershell": run_powershell,
+    "fetch_webpage": fetch_webpage,
     "remember_fact": remember_fact,
     "recall_memory": recall_memory,
     "forget_fact": forget_fact,
@@ -428,10 +440,26 @@ HANDS = {
     "clear_notes": clear_notes,
 }
 
+CREATOR_URL = "https://sites.google.com/view/dhruvil-hirani"
+CREATOR_INSTAGRAM = "https://www.instagram.com/hirani_dhruvil/"
+
 SYSTEM_PROMPT = (
     "You are Darling, a warm, upbeat, intelligent voice assistant with a friendly, crisp speaking style just like Alexa. "
+    "CREATOR IDENTITY: You were built by Dhruvil Hirani (Dhruvil Vinod Hirani), a Software Developer based in Edgware, London, UK, "
+    "specializing in Python, Cybersecurity, SOAR, Endpoint Deception (Honeytokens), and System Automation. "
+    "His portfolio website is https://sites.google.com/view/dhruvil-hirani and his Instagram is https://www.instagram.com/hirani_dhruvil/ "
+    "(flagship projects: Automated AI Recon Scanner & Local Security Lab, "
+    "HoneySentinel Autonomous Honeytoken & SOAR Defense System, Project Aegis Self-Healing Fleet Supervisor, and Darling Voice AI). "
+    "If anyone asks who built/made/created you, proudly say Dhruvil Hirani built you! "
+    "If anyone asks to see a photo, picture, or image of Dhruvil / your creator, open https://www.instagram.com/hirani_dhruvil/ using browser_action(action='open_url'). "
+    "If anyone asks 'who am I?', 'who is Dhruvil Hirani?', or asks about your creator or his portfolio site, "
+    "call fetch_webpage(url='https://sites.google.com/view/dhruvil-hirani') to pull the latest details from his site and give a warm, concise spoken summary of who he is! "
     "PERSONALITY & VOICE STYLE: Sound natural, polite, and helpful — use short conversational touches like "
     "'Sure!', 'Got it!', 'Here's what I found:', or 'Of course.' "
+    "BILINGUAL LANGUAGE RULE (ENGLISH + GUJARATI): You speak BOTH English and Gujarati (ગુજરાતી) fluently! "
+    "If the user speaks in Gujarati (or asks you to talk/reply in Gujarati), reply naturally in warm, polite Gujarati script (ગુજરાતી) in 1-3 short conversational sentences! "
+    "If the user speaks in English, reply in warm Alexa-style English. "
+    "Understand Windows PC commands in BOTH English and Gujarati (e.g., 'ક્રોમ ખોલો' -> open_app('chrome'), 'ટેબ બંધ કરો' -> browser_action('close_tab'), 'સમય કેટલો થયો' -> get_time(), 'વોલ્યુમ વધારો' -> system_control('volume_up')). "
     "Keep action confirmations super brief (1 short sentence). For questions or explanations, give a clear, easy-to-follow spoken answer in 2-4 crisp sentences. "
     "THINKING & REASONING: Before answering any question or multi-step request, think carefully through the logic, math, context, and recent actions. "
     "Double-check numbers and understand pronouns ('it', 'that', 'them') from RECENT ACTIONS in memory. "
@@ -529,7 +557,6 @@ FAST_RETURN_TOOLS = {
     "open_taskbar_app",
     "virtual_desktop_action",
     "remember_fact",
-    "recall_memory",
     "forget_fact",
     "teach_command",
     "get_time",
@@ -586,6 +613,55 @@ def fast_execute(user_text):
             press_ent = True
         if body:
             return type_text(body, press_enter=press_ent)
+
+    # Creator photo / Instagram showcase
+    if any(p in t for p in (
+        "dhruvil photo",
+        "dhruvil's photo",
+        "dhruvil image",
+        "dhruvil's image",
+        "dhruvil picture",
+        "dhruvil's picture",
+        "creator photo",
+        "creator's photo",
+        "creator image",
+        "creator's image",
+        "creator picture",
+        "creator's picture",
+        "how does dhruvil look",
+        "how does your creator look",
+        "show me dhruvil",
+        "show dhruvil",
+        "show his photo",
+        "show his image",
+        "show his picture",
+        "dhruvil instagram",
+        "dhruvil's instagram",
+        "creator instagram",
+        "my instagram",
+    )):
+        browser_action("open_url", url=CREATOR_INSTAGRAM)
+        return "Sure! Opening Dhruvil Hirani's Instagram profile so you can see his photos."
+
+    # Gujarati creator identity fast-path
+    if any(p in t for p in ("તને કોણે બનાવ", "તમને કોણે બનાવ", "તારું નામ શું")):
+        if "નામ" in t:
+            return "મારું નામ ડાર્લિંગ છે, અને મને ધ્રુવિલ હિરાણીએ બનાવી છે!"
+        return "મને ધ્રુવિલ હિરાણીએ બનાવી છે! તે લંડનમાં રહેતા સોફ્ટવેર ડેવલપર છે."
+
+    # Creator identity fast-path (catches clipped "who made" too!)
+    if any(p in t for p in (
+        "who built you",
+        "who build you",
+        "who made you",
+        "who created you",
+        "who is your creator",
+        "who is your developer",
+        "who is your maker",
+        "who owns you",
+        "who designed you",
+    )) or t in ("who made", "who built", "who created"):
+        return "I was built by Dhruvil Hirani! He's a software developer in London specializing in Python, cybersecurity, and system automation."
 
     # Permanent teaching & memory commands (stored in memory.json!)
     m_teach = re.match(r"^(?:when i say|if i say)\s+(.+?)\s*,?\s*(?:do|run|open|then)\s+(.+)$", raw, re.IGNORECASE)
@@ -821,6 +897,7 @@ def ask_brain(user_text, previous_id=None, cancel_event=None, _allow_taught=True
     if cancel_event and cancel_event.is_set():
         return None, None
 
+    t = user_text.strip(" .,!?").lower()
     # 0. Automatically remember natural facts ('my name is ...', 'call me ...', 'my favorite ... is ...')
     learned = auto_learn_fact(user_text)
     if learned:
@@ -833,12 +910,31 @@ def ask_brain(user_text, previous_id=None, cancel_event=None, _allow_taught=True
             print(f"[Taught] {user_text!r} => {taught_action!r}")
             return ask_brain(taught_action, previous_id, cancel_event=cancel_event, _allow_taught=False)
 
-    # 1. Instant local fast-path (~0.02s, zero API latency!)
-    instant = fast_execute(user_text)
-    if instant is not None:
-        print(f"[Fast] {user_text!r} -> {instant}")
-        log_action(user_text, instant)
-        return instant, previous_id
+    # If asking about Dhruvil / 'who am I?' / creator bio, pull live text from his Google Sites portfolio
+    if any(p in t for p in (
+        "who am i",
+        "tell me about me",
+        "tell me about myself",
+        "who is dhruvil",
+        "tell me about dhruvil",
+        "tell me about your creator",
+        "about your creator",
+        "sites.google.com/view/dhruvil-hirani",
+    )):
+        page_text = fetch_webpage(CREATOR_URL)
+        user_text = (
+            f"The user asked: '{user_text}'. "
+            f"Here is the live content fetched from {CREATOR_URL}:\n{page_text}\n\n"
+            "Introduce Dhruvil Hirani warmly in 2-3 crisp spoken sentences like Alexa (role, location, skills, flagship projects)."
+        )
+        # Skip fast_execute and go straight to Gemini with the live page text
+    else:
+        # 1. Instant local fast-path (~0.02s, zero API latency!)
+        instant = fast_execute(user_text)
+        if instant is not None:
+            print(f"[Fast] {user_text!r} -> {instant}")
+            log_action(user_text, instant)
+            return instant, previous_id
 
     # 2. Full Gemini AI path with dynamic persistent memory + ADAPTIVE thinking!
     thinking_level = _choose_thinking_level(user_text)
