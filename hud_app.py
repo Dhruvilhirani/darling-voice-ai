@@ -25,7 +25,7 @@ if ctypes.windll.kernel32.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
     sys.exit(0)
 
 from brain import ask_brain, chime
-from ears import listen
+from ears import listen, set_language
 from hands import _enum_visible_windows, press_hotkey, switch_to_window, switch_to_window_number, system_control, type_text
 from memory import load_memory
 from mouth import speak, stop_speaking, warmup
@@ -37,8 +37,8 @@ LOG_FILE = APP_DIR / "nova_log.txt"
 PORT = 8790
 HUD_URL = f"http://127.0.0.1:{PORT}"
 
-SLEEP_PHRASES = ("go to sleep", "sleep mode", "take a nap")
-SLEEP_EXACT = {"sleep", "ok sleep", "please sleep", "sleep now", "baby sleep", "nova sleep", "darling sleep", "good night", "goodnight", "ok good night"}
+SLEEP_PHRASES = ("go to sleep", "sleep mode", "take a nap", "સૂઈ જા", "સુઈ જા", "સૂઈ જાઓ", "સુઈ જાઓ")
+SLEEP_EXACT = {"sleep", "ok sleep", "please sleep", "sleep now", "baby sleep", "nova sleep", "darling sleep", "good night", "goodnight", "ok good night", "શુભ રાત્રી"}
 
 CANCEL_PHRASES = (
     "leave it",
@@ -55,6 +55,12 @@ CANCEL_PHRASES = (
     "skip it",
     "stop it",
     "stop that",
+    "રહેવા દે",
+    "રહેવા દો",
+    "છોડી દે",
+    "છોડી દો",
+    "બંધ કર",
+    "બંધ કરો",
 )
 CANCEL_EXACT = {"cancel", "leave", "stop", "abort"}
 
@@ -95,8 +101,8 @@ TYPING_STOP_EXACT = {
     "turn off typing mode",
 }
 
-# Also catches clipped 'wake' (Google STT often drops 'up' from 'wake up') and 'hey darling' / 'darling'
-WAKE_PATTERN = re.compile(r"\b(?:wake(?:\s*up)?(?:\s+darling)?|(?:hey|hi|ok|hello)\s+darling|darling)\b", re.IGNORECASE)
+# Also catches clipped 'wake', 'hey darling', 'darling', and Gujarati 'જાગ' / 'જાગી જા' / 'ડાર્લિંગ'
+WAKE_PATTERN = re.compile(r"\b(?:wake(?:\s*up)?(?:\s+darling)?|(?:hey|hi|ok|hello)\s+darling|darling)\b|જાગ(?:ી\s*જા)?|ડાર્લિંગ", re.IGNORECASE)
 
 # Shared UI state served to the 60 FPS HTML5 HUD
 _state_lock = threading.Lock()
@@ -461,6 +467,27 @@ def assistant_loop() -> None:
                 set_ui("listening", "Okay, stopped — Ready for next command")
                 speak("Okay, stopped.")
                 time.sleep(0.1)
+                continue
+
+            if norm in ("gujarati mode", "speak gujarati", "talk in gujarati", "ગુજરાતી મોડ", "ગુજરાતીમાં વાત કર"):
+                set_language("gu-IN")
+                push_feed("MOD", "Language: Gujarati")
+                set_ui("speaking", "ગુજરાતી મોડ ચાલુ છે!")
+                speak("હા, હવે હું ગુજરાતીમાં સાંભળીશ અને વાત કરીશ!")
+                continue
+
+            if norm in ("english mode", "speak english", "talk in english", "અંગ્રેજી મોડ"):
+                set_language("en-IN")
+                push_feed("MOD", "Language: English")
+                set_ui("speaking", "English mode ON.")
+                speak("Sure! Switched to English mode.")
+                continue
+
+            if norm in ("both languages", "auto language", "bilingual mode", "gujarati and english"):
+                set_language("auto")
+                push_feed("MOD", "Language: Auto (EN+GU)")
+                set_ui("speaking", "Auto bilingual mode ON (English + Gujarati).")
+                speak("Got it! I'm listening in both English and Gujarati.")
                 continue
 
             if _is_task_busy():
