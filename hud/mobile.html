@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<meta name="theme-color" content="#020814" />
+<title>D.A.R.L.I.N.G. Mobile Remote</title>
+<style>
+  :root {
+    --bg: #020814;
+    --panel: rgba(6, 20, 38, 0.88);
+    --line: rgba(34, 211, 238, 0.28);
+    --primary: #22d3ee;
+    --secondary: #f59e0b;
+    --ok: #10b981;
+    --danger: #fb7185;
+    --text: #e6fbff;
+    --muted: #6694ac;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    min-height: 100dvh;
+    background: radial-gradient(ellipse 90% 55% at 50% 18%, rgba(14, 78, 112, 0.34), #020814 70%);
+    color: var(--text);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  .wrap {
+    max-width: 520px; margin: 0 auto; padding: 14px 14px 28px;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .top {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 14px; border-radius: 14px;
+    background: var(--panel); border: 1px solid var(--line);
+  }
+  .brand { display: flex; align-items: center; gap: 9px; font-weight: 700; letter-spacing: 2px; font-size: 13px; color: var(--primary); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 10px var(--ok); }
+  .dot.sleep { background: var(--primary); box-shadow: 0 0 10px var(--primary); }
+  .dot.think { background: var(--secondary); box-shadow: 0 0 10px var(--secondary); }
+  .top-right { display: flex; gap: 6px; }
+  .mini-btn {
+    background: rgba(12, 34, 58, 0.85); border: 1px solid var(--line);
+    color: var(--text); border-radius: 99px; padding: 5px 10px; font-size: 11px; font-weight: 600;
+  }
+  .mini-btn.active { border-color: var(--secondary); color: var(--secondary); }
+
+  /* PIN login screen */
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 20px 16px;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .login-title { text-align: center; font-size: 18px; font-weight: 700; letter-spacing: 2px; color: var(--primary); }
+  .login-sub { text-align: center; font-size: 13px; color: var(--muted); }
+  .pin-input {
+    width: 100%; text-align: center; font-size: 26px; letter-spacing: 10px; font-weight: 700;
+    background: rgba(2, 10, 22, 0.9); border: 1px solid var(--line); border-radius: 14px;
+    color: #fff; padding: 12px; outline: none;
+  }
+  .pin-input:focus { border-color: var(--primary); }
+  .err { color: var(--danger); font-size: 12px; text-align: center; min-height: 16px; }
+
+  /* Orb stage */
+  .orb-box {
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+    padding: 18px 12px 14px; border-radius: 18px;
+    background: var(--panel); border: 1px solid var(--line);
+  }
+  .orb {
+    width: 128px; height: 128px; border-radius: 50%; border: 3px solid var(--primary);
+    background: radial-gradient(circle at 38% 34%, #cffafe, var(--primary) 34%, #08334e 72%, #020814);
+    box-shadow: 0 0 28px rgba(34, 211, 238, 0.45), inset 0 0 20px rgba(255,255,255,0.22);
+    display: grid; place-items: center; color: #02131f; cursor: pointer;
+    transition: transform 0.15s ease, border-color 0.25s ease;
+  }
+  .orb:active { transform: scale(0.95); }
+  .orb.listening {
+    border-color: var(--ok);
+    background: radial-gradient(circle at 38% 34%, #d1fae5, var(--ok) 36%, #064e3b 74%, #020814);
+    animation: pulse 1.2s ease-in-out infinite;
+  }
+  .orb.thinking {
+    border-color: var(--secondary);
+    background: radial-gradient(circle at 38% 34%, #fef3c7, var(--secondary) 36%, #78350f 74%, #020814);
+  }
+  @keyframes pulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.06)} }
+  .orb svg { width: 42px; height: 42px; }
+  .state-lbl { font-size: 11px; letter-spacing: 2px; font-weight: 700; color: var(--primary); }
+  .status-txt { font-size: 14px; text-align: center; color: #f0fdff; min-height: 20px; padding: 0 6px; }
+  .mic-note { font-size: 11px; color: var(--muted); text-align: center; }
+
+  /* Command bar (works 100% with phone keyboard mic over plain HTTP!) */
+  .cmd-form { display: flex; gap: 8px; }
+  .cmd-form input {
+    flex: 1; background: rgba(2, 10, 22, 0.92); border: 1px solid var(--line);
+    border-radius: 99px; color: #fff; padding: 12px 16px; font-size: 15px; outline: none;
+  }
+  .cmd-form input:focus { border-color: var(--primary); }
+  .btn-primary {
+    border: none; border-radius: 99px; padding: 12px 20px; font-size: 13px; font-weight: 700;
+    background: linear-gradient(135deg, var(--primary), #0284c7); color: #02101c;
+    letter-spacing: 0.8px; cursor: pointer;
+  }
+  .btn-primary:active { transform: scale(0.97); }
+
+  /* Stats strip */
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .stat {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    padding: 8px 4px; text-align: center;
+  }
+  .stat b { display: block; font-size: 15px; color: var(--primary); }
+  .stat span { font-size: 9px; letter-spacing: 1px; color: var(--muted); }
+
+  /* Quick action grid */
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .tile {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    color: var(--text); padding: 11px 6px; font-size: 12px; font-weight: 600;
+    cursor: pointer; text-align: center;
+  }
+  .tile:active { border-color: var(--secondary); background: rgba(245,158,11,0.18); }
+  .tile.warn { border-color: rgba(251,113,133,0.45); color: #fecdd3; }
+
+  /* Live PC screen preview */
+  .screen-box { display: none; flex-direction: column; gap: 8px; }
+  .screen-box.open { display: flex; }
+  .screen-box img { width: 100%; border-radius: 12px; border: 1px solid var(--line); }
+
+  /* Feed */
+  .feed { display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow-y: auto; }
+  .row {
+    display: grid; grid-template-columns: 38px 42px 1fr; gap: 6px; font-size: 12px;
+    padding: 6px 8px; border-radius: 8px; background: rgba(3, 14, 28, 0.72);
+    border-left: 2px solid var(--primary);
+  }
+  .row .tm { color: var(--muted); font-size: 10px; }
+  .row .tg { font-weight: 700; font-size: 10px; color: var(--secondary); }
+  .row .tg.AI { color: var(--ok); }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand"><span class="dot" id="stateDot"></span><span>D.A.R.L.I.N.G.</span></div>
+    <div class="top-right">
+      <button class="mini-btn active" id="langBtn">EN / GU</button>
+      <button class="mini-btn active" id="ttsBtn">VOICE ON</button>
+      <button class="mini-btn hidden" id="logoutBtn">LOCK</button>
+    </div>
+  </header>
+
+  <!-- PIN Login -->
+  <section id="loginCard" class="card hidden">
+    <div class="login-title">REMOTE ACCESS PIN</div>
+    <div class="login-sub">Enter the 6-digit PIN from your PC to control D.A.R.L.I.N.G.</div>
+    <form id="loginForm" style="display:flex;flex-direction:column;gap:12px;">
+      <input id="pinInput" class="pin-input" type="password" inputmode="numeric" maxlength="6" placeholder="••••••" autocomplete="off" />
+      <button class="btn-primary" type="submit" style="width:100%;padding:14px;">UNLOCK REMOTE</button>
+    </form>
+    <div id="loginErr" class="err"></div>
+  </section>
+
+  <!-- Main Remote UI -->
+  <main id="remoteMain" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+    <section class="orb-box">
+      <button id="orbBtn" class="orb" aria-label="Speak command">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+          <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+          <line x1="12" y1="19" x2="12" y2="22"/>
+        </svg>
+      </button>
+      <div id="stateLbl" class="state-lbl">STANDBY</div>
+      <div id="statusTxt" class="status-txt">Ready — tap the orb or type/dictate below</div>
+      <div id="micNote" class="mic-note">Tip: On HTTP Wi-Fi, you can also tap the keyboard mic below!</div>
+    </section>
+
+    <form id="cmdForm" class="cmd-form">
+      <input id="cmdInput" type="text" placeholder="Tell Darling what to do on your PC..." autocomplete="off" />
+      <button type="submit" class="btn-primary">SEND</button>
+    </form>
+
+    <section class="stats">
+      <div class="stat"><b id="sCpu">--%</b><span>CPU</span></div>
+      <div class="stat"><b id="sRam">--%</b><span>RAM</span></div>
+      <div class="stat"><b id="sBat">--%</b><span>PWR</span></div>
+      <div class="stat"><b id="sWin">-</b><span>WINS</span></div>
+    </section>
+
+    <section class="grid">
+      <button class="tile" id="seeScreenBtn">See PC Screen</button>
+      <button class="tile" data-act="tabs">All Tabs</button>
+      <button class="tile" data-cmd="show desktop">Desktop</button>
+      <button class="tile" data-cmd="volume up">Vol +</button>
+      <button class="tile" data-cmd="volume down">Vol -</button>
+      <button class="tile" data-act="mute">Mute</button>
+      <button class="tile" data-cmd="pause">Play / Pause</button>
+      <button class="tile" data-act="stop">Leave It</button>
+      <button class="tile" data-act="sleep">Sleep HUD</button>
+      <button class="tile" data-cmd="open youtube">YouTube</button>
+      <button class="tile" data-cmd="open whatsapp">WhatsApp</button>
+      <button class="tile warn" data-cmd="lock pc">Lock PC</button>
+    </section>
+
+    <section id="screenBox" class="card screen-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <span style="font-size:12px;font-weight:700;letter-spacing:1.5px;color:var(--secondary);">LIVE PC SCREEN</span>
+        <div style="display:flex;gap:6px;">
+          <button class="mini-btn" id="refreshScreenBtn">Refresh</button>
+          <button class="mini-btn" id="closeScreenBtn">Hide</button>
+        </div>
+      </div>
+      <img id="screenImg" alt="PC Screen" />
+    </section>
+
+    <section class="card">
+      <div style="font-size:11px;font-weight:700;letter-spacing:1.8px;color:var(--secondary);">NEURAL FEED</div>
+      <div id="feedBox" class="feed"></div>
+    </section>
+  </main>
+</div>
+
+<script>
+let token = localStorage.getItem("darling_remote_token") || "";
+let speakOnPhone = localStorage.getItem("darling_phone_tts") !== "0";
+let phoneLang = localStorage.getItem("darling_phone_lang") || "en-IN";
+let lastReplyKey = "";
+let lastFeedKey = "";
+let pollTimer = null;
+
+const loginCard = document.getElementById("loginCard");
+const remoteMain = document.getElementById("remoteMain");
+const logoutBtn = document.getElementById("logoutBtn");
+const loginErr = document.getElementById("loginErr");
+const orbBtn = document.getElementById("orbBtn");
+const statusTxt = document.getElementById("statusTxt");
+const stateLbl = document.getElementById("stateLbl");
+const stateDot = document.getElementById("stateDot");
+const micNote = document.getElementById("micNote");
+const ttsBtn = document.getElementById("ttsBtn");
+const langBtn = document.getElementById("langBtn");
+const screenBox = document.getElementById("screenBox");
+const screenImg = document.getElementById("screenImg");
+
+function refreshToggleLabels() {
+  ttsBtn.textContent = speakOnPhone ? "VOICE ON" : "VOICE OFF";
+  ttsBtn.classList.toggle("active", speakOnPhone);
+  langBtn.textContent = phoneLang === "gu-IN" ? "GUJARATI" : "ENGLISH";
+}
+refreshToggleLabels();
+
+ttsBtn.onclick = () => {
+  speakOnPhone = !speakOnPhone;
+  localStorage.setItem("darling_phone_tts", speakOnPhone ? "1" : "0");
+  refreshToggleLabels();
+};
+langBtn.onclick = () => {
+  phoneLang = phoneLang === "gu-IN" ? "en-IN" : "gu-IN";
+  localStorage.setItem("darling_phone_lang", phoneLang);
+  refreshToggleLabels();
+};
+logoutBtn.onclick = () => {
+  token = "";
+  localStorage.removeItem("darling_remote_token");
+  showLogin();
+};
+
+function authHeaders() {
+  return { "Content-Type": "application/json", "Authorization": `Bearer ${token}` };
+}
+
+function showLogin(msg = "") {
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  loginCard.classList.remove("hidden");
+  remoteMain.classList.add("hidden");
+  logoutBtn.classList.add("hidden");
+  loginErr.textContent = msg;
+}
+
+function showRemote() {
+  loginCard.classList.add("hidden");
+  remoteMain.classList.remove("hidden");
+  logoutBtn.classList.remove("hidden");
+  poll();
+  if (!pollTimer) pollTimer = setInterval(poll, 900);
+}
+
+function speakReplyOnPhone(text) {
+  if (!speakOnPhone || !text || !("speechSynthesis" in window)) return;
+  try {
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    const hasGu = /[\u0A80-\u0AFF]/.test(text);
+    u.lang = hasGu ? "gu-IN" : "en-US";
+    u.rate = 1.03;
+    window.speechSynthesis.speak(u);
+  } catch {}
+}
+
+document.getElementById("loginForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const pin = document.getElementById("pinInput").value.trim();
+  if (!pin) return;
+  loginErr.textContent = "Checking PIN...";
+  try {
+    const res = await fetch("/api/auth", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pin }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      loginErr.textContent = data.error || "Invalid PIN";
+      return;
+    }
+    token = data.token;
+    localStorage.setItem("darling_remote_token", token);
+    document.getElementById("pinInput").value = "";
+    showRemote();
+  } catch (err) {
+    loginErr.textContent = "Could not reach PC.";
+  }
+});
+
+async function sendAction(payload) {
+  try {
+    const res = await fetch("/api/action", {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify(payload),
+    });
+    if (res.status === 401) {
+      showLogin("Session expired — enter PIN again.");
+      return;
+    }
+    poll();
+  } catch {
+    statusTxt.textContent = "Connection lost — check Wi-Fi.";
+  }
+}
+
+async function poll() {
+  try {
+    const res = await fetch("/api/state", { headers: authHeaders(), cache: "no-store" });
+    if (res.status === 401) {
+      showLogin("Enter your 6-digit PIN.");
+      return;
+    }
+    if (!res.ok) return;
+    const data = await res.json();
+    const st = data.state || "sleeping";
+    stateLbl.textContent = st.toUpperCase();
+    statusTxt.textContent = data.status_text || "";
+    stateDot.className = "dot" + (st === "sleeping" ? " sleep" : (st === "thinking" ? " think" : ""));
+    orbBtn.classList.toggle("thinking", st === "thinking");
+
+    const s = data.stats || {};
+    document.getElementById("sCpu").textContent = `${s.cpu_pct ?? "--"}%`;
+    document.getElementById("sRam").textContent = `${s.ram_pct ?? "--"}%`;
+    document.getElementById("sBat").textContent = `${s.bat_pct ?? "--"}%`;
+    document.getElementById("sWin").textContent = s.wins ?? "-";
+
+    const feed = data.feed || [];
+    const latestAi = [...feed].reverse().find((x) => x[1] === "AI");
+    if (latestAi) {
+      const rk = latestAi.join("|");
+      if (lastReplyKey && rk !== lastReplyKey) speakReplyOnPhone(latestAi[2]);
+      lastReplyKey = rk;
+    }
+
+    const fk = JSON.stringify(feed);
+    if (fk !== lastFeedKey) {
+      lastFeedKey = fk;
+      const box = document.getElementById("feedBox");
+      box.innerHTML = "";
+      feed.slice(-10).reverse().forEach(([tm, tg, msg]) => {
+        const div = document.createElement("div");
+        div.className = "row";
+        div.innerHTML = `<span class="tm"></span><span class="tg ${tg}"></span><span class="tx"></span>`;
+        div.children[0].textContent = tm;
+        div.children[1].textContent = `[${tg}]`;
+        div.children[2].textContent = msg;
+        box.appendChild(div);
+      });
+    }
+  } catch {}
+}
+
+// Voice recognition via phone browser (falls back cleanly to keyboard mic on plain HTTP)
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null;
+let listening = false;
+
+orbBtn.addEventListener("click", () => {
+  if (!SR) {
+    micNote.textContent = "Browser mic needs HTTPS — tap the input box & use your phone keyboard's 🎤 mic!";
+    document.getElementById("cmdInput").focus();
+    return;
+  }
+  if (listening && rec) {
+    rec.stop();
+    return;
+  }
+  rec = new SR();
+  rec.lang = phoneLang;
+  rec.interimResults = false;
+  rec.continuous = false;
+  rec.onstart = () => {
+    listening = true;
+    orbBtn.classList.add("listening");
+    stateLbl.textContent = "LISTENING ON PHONE";
+    micNote.textContent = `Listening in ${phoneLang === "gu-IN" ? "Gujarati" : "English"}...`;
+  };
+  rec.onresult = (ev) => {
+    const text = ev.results?.[0]?.[0]?.transcript || "";
+    if (text.trim()) {
+      micNote.textContent = `Sent: "${text.trim()}"`;
+      sendAction({ action: "command", text: text.trim() });
+    }
+  };
+  rec.onerror = (ev) => {
+    listening = false;
+    orbBtn.classList.remove("listening");
+    if (ev.error === "not-allowed" || ev.error === "service-not-allowed") {
+      micNote.textContent = "Phone blocked mic on HTTP — tap the box below and use your keyboard's 🎤 mic!";
+      document.getElementById("cmdInput").focus();
+    } else {
+      micNote.textContent = `Mic: ${ev.error}`;
+    }
+  };
+  rec.onend = () => {
+    listening = false;
+    orbBtn.classList.remove("listening");
+  };
+  try { rec.start(); } catch {}
+});
+
+document.getElementById("cmdForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const inp = document.getElementById("cmdInput");
+  const val = inp.value.trim();
+  if (!val) return;
+  inp.value = "";
+  micNote.textContent = `Sent: "${val}"`;
+  sendAction({ action: "command", text: val });
+});
+
+document.querySelectorAll("[data-act]").forEach((b) => {
+  b.addEventListener("click", () => sendAction({ action: b.dataset.act }));
+});
+document.querySelectorAll("[data-cmd]").forEach((b) => {
+  b.addEventListener("click", () => sendAction({ action: "command", text: b.dataset.cmd }));
+});
+
+async function loadScreen() {
+  screenBox.classList.add("open");
+  try {
+    const res = await fetch("/api/screen?t=" + Date.now(), { headers: { "Authorization": `Bearer ${token}` } });
+    if (res.status === 401) { showLogin("Session expired."); return; }
+    if (!res.ok) return;
+    const blob = await res.blob();
+    const old = screenImg.dataset.url;
+    const url = URL.createObjectURL(blob);
+    screenImg.src = url;
+    screenImg.dataset.url = url;
+    if (old) URL.revokeObjectURL(old);
+  } catch {}
+}
+document.getElementById("seeScreenBtn").onclick = loadScreen;
+document.getElementById("refreshScreenBtn").onclick = loadScreen;
+document.getElementById("closeScreenBtn").onclick = () => screenBox.classList.remove("open");
+
+if (token) showRemote(); else showLogin();
+</script>
+</body>
+</html>
