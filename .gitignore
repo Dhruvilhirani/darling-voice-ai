@@ -8,6 +8,7 @@ venv/
 # Secrets & local config
 .env
 *.key
+.remote_config.json
 
 # Runtime caches & personal data (auto-created locally)
 .hud_profile/
