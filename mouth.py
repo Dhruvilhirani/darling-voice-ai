@@ -15,9 +15,11 @@ APP_DIR = Path(__file__).resolve().parent
 CACHE_DIR = APP_DIR / ".tts_cache"
 CACHE_DIR.mkdir(exist_ok=True)
 
-# Warm, natural, crisp Alexa-like neural voice (can also try 'en-US-AvaNeural' or 'en-IN-NeerjaNeural')
-NEURAL_VOICE = "en-US-AriaNeural"
-NEURAL_RATE = "+6%"
+# Warm, natural neural voices: English (Alexa-like) + Gujarati (native female)
+EN_VOICE = "en-US-AriaNeural"
+GU_VOICE = "gu-IN-DhwaniNeural"
+NEURAL_RATE = "+5%"
+_GUJARATI_RE = re.compile(r"[\u0A80-\u0AFF]")
 
 _MCI = ctypes.windll.winmm.mciSendStringW
 _ALIAS = "darling_tts"
@@ -40,27 +42,32 @@ def _clean_for_speech(text: str) -> str:
     return s
 
 
-def _cache_path(text: str) -> Path:
-    key = hashlib.sha1(f"{NEURAL_VOICE}|{NEURAL_RATE}|{text}".encode("utf-8")).hexdigest()[:16]
+def _pick_voice(text: str) -> str:
+    return GU_VOICE if _GUJARATI_RE.search(text or "") else EN_VOICE
+
+
+def _cache_path(text: str, voice: str) -> Path:
+    key = hashlib.sha1(f"{voice}|{NEURAL_RATE}|{text}".encode("utf-8")).hexdigest()[:16]
     return CACHE_DIR / f"{key}.mp3"
 
 
-async def _synthesize_async(text: str, out_path: Path) -> None:
+async def _synthesize_async(text: str, voice: str, out_path: Path) -> None:
     import edge_tts
 
     tmp_path = out_path.with_suffix(".tmp")
-    comm = edge_tts.Communicate(text, voice=NEURAL_VOICE, rate=NEURAL_RATE)
+    comm = edge_tts.Communicate(text, voice=voice, rate=NEURAL_RATE)
     await comm.save(str(tmp_path))
     if tmp_path.exists() and tmp_path.stat().st_size > 200:
         tmp_path.replace(out_path)
 
 
 def _get_or_create_mp3(text: str) -> Path | None:
-    path = _cache_path(text)
+    voice = _pick_voice(text)
+    path = _cache_path(text, voice)
     if path.exists() and path.stat().st_size > 200:
         return path
     try:
-        asyncio.run(_synthesize_async(text, path))
+        asyncio.run(_synthesize_async(text, voice, path))
         return path if path.exists() and path.stat().st_size > 200 else None
     except Exception:
         return None
