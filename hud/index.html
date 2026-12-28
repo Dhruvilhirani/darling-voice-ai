@@ -1,0 +1,892 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="theme-color" content="#01050c" />
+<title>D.A.R.L.I.N.G.</title>
+<style>
+  :root {
+    --bg: #01050c;
+    --panel: rgba(5, 18, 34, 0.56);
+    --line: rgba(34, 211, 238, 0.24);
+    --primary: #22d3ee;
+    --secondary: #f59e0b;
+    --glow: rgba(34, 211, 238, 0.55);
+    --glow2: rgba(245, 158, 11, 0.50);
+    --text: #e6fbff;
+    --muted: #5d8ea6;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background:
+      radial-gradient(ellipse 68% 62% at 50% 47%, rgba(14, 78, 112, 0.34), rgba(2, 10, 22, 0.88) 58%, #010409 100%);
+    color: var(--text);
+    font-family: "Consolas", "Segoe UI", ui-monospace, monospace;
+  }
+
+  /* Subtle CRT/hologram scanlines (static, zero GPU repaint cost) */
+  body::after {
+    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 20;
+    background: repeating-linear-gradient(
+      to bottom,
+      rgba(255, 255, 255, 0.012) 0px,
+      rgba(255, 255, 255, 0.012) 1px,
+      transparent 1px,
+      transparent 4px
+    );
+  }
+
+  /* Full-screen animated 60 FPS GPU canvas */
+  #fxCanvas {
+    position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1;
+  }
+
+  /* Foreground glass HUD chrome */
+  .hud {
+    position: relative; z-index: 5;
+    width: 100%; height: 100%;
+    padding: 16px 22px 14px;
+    display: grid;
+    grid-template-rows: 44px 1fr 112px;
+    gap: 10px;
+    pointer-events: none;
+  }
+  .hud * { pointer-events: auto; }
+
+  /* Corner Stark targeting brackets */
+  .corner {
+    position: fixed; width: 28px; height: 28px; z-index: 12; pointer-events: none;
+    border-color: var(--secondary); border-style: solid;
+    filter: drop-shadow(0 0 8px var(--glow2));
+    transition: border-color 0.45s ease;
+  }
+  .c-tl { top: 8px; left: 8px; border-width: 2.5px 0 0 2.5px; }
+  .c-tr { top: 8px; right: 8px; border-width: 2.5px 2.5px 0 0; }
+  .c-bl { bottom: 8px; left: 8px; border-width: 0 0 2.5px 2.5px; }
+  .c-br { bottom: 8px; right: 8px; border-width: 0 2.5px 2.5px 0; }
+
+  /* Top telemetry strip */
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 18px;
+    border-bottom: 1px solid var(--line);
+    background: linear-gradient(90deg, rgba(6,24,42,0.88), rgba(4,14,26,0.62), rgba(6,24,42,0.88));
+    box-shadow: 0 4px 20px rgba(0,0,0,0.45);
+  }
+  .brand {
+    display: flex; align-items: center; gap: 11px;
+    letter-spacing: 2.4px; font-size: 13px; font-weight: 700;
+    color: var(--primary);
+    text-shadow: 0 0 14px var(--glow);
+    transition: color 0.45s ease, text-shadow 0.45s ease;
+  }
+  .dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--primary);
+    box-shadow: 0 0 12px var(--primary), 0 0 24px var(--primary);
+    animation: pulseDot 1.6s ease-in-out infinite;
+  }
+  @keyframes pulseDot {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.28); opacity: 0.7; }
+  }
+  .clock {
+    font-size: 12px; letter-spacing: 1.8px; color: #9ad8ee;
+    text-shadow: 0 0 10px rgba(34,211,238,0.28);
+  }
+  .top-actions { display: flex; gap: 8px; }
+
+  /* Main 3-column arena */
+  .stage {
+    display: grid;
+    grid-template-columns: 278px 1fr 292px;
+    gap: 18px;
+    min-height: 0;
+    align-items: center;
+  }
+
+  .panel {
+    height: 100%; max-height: 492px;
+    padding: 15px 15px 13px;
+    background: linear-gradient(160deg, rgba(6, 22, 40, 0.84), rgba(3, 12, 24, 0.88));
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    box-shadow:
+      0 0 24px rgba(6, 48, 72, 0.30),
+      inset 0 0 20px rgba(34, 211, 238, 0.05);
+    display: flex; flex-direction: column; gap: 12px;
+    position: relative;
+    overflow: hidden;
+  }
+  .panel::before {
+    content: ""; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+    background: linear-gradient(90deg, transparent, var(--primary), var(--secondary), transparent);
+    box-shadow: 0 0 14px var(--glow);
+  }
+  .panel-head {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 11px; letter-spacing: 2px; font-weight: 700;
+    color: var(--secondary);
+    text-shadow: 0 0 10px var(--glow2);
+    padding-bottom: 8px;
+    border-bottom: 1px solid rgba(34, 211, 238, 0.16);
+  }
+  .live-pill {
+    font-size: 9px; padding: 2px 7px; border-radius: 999px;
+    color: #10b981; border: 1px solid rgba(16,185,129,0.55);
+    background: rgba(16,185,129,0.12);
+    box-shadow: 0 0 10px rgba(16,185,129,0.28);
+  }
+
+  /* Glowing SVG circular gauges */
+  .gauges {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+    padding-top: 2px;
+  }
+  .gauge { text-align: center; }
+  .gauge svg { width: 72px; height: 72px; overflow: visible; }
+  .g-track { fill: none; stroke: rgba(14, 74, 97, 0.45); stroke-width: 5.5; }
+  .g-arc {
+    fill: none; stroke-width: 5.5; stroke-linecap: round;
+    transform: rotate(-90deg); transform-origin: 50% 50%;
+    transition: stroke-dashoffset 0.55s ease, stroke 0.4s ease;
+    filter: drop-shadow(0 0 6px currentColor);
+  }
+  .g-val { fill: #f0fdff; font-size: 14px; font-weight: 700; }
+  .g-lbl { fill: var(--muted); font-size: 8px; letter-spacing: 1px; }
+  .g-sub { font-size: 9px; color: #7ec7df; margin-top: -2px; }
+
+  .metric-row { display: flex; flex-direction: column; gap: 5px; }
+  .metric-top {
+    display: flex; justify-content: space-between; font-size: 10px; letter-spacing: 1px;
+  }
+  .bar-bg {
+    height: 7px; border-radius: 99px;
+    background: rgba(8, 32, 52, 0.8);
+    border: 1px solid rgba(34,211,238,0.2);
+    overflow: hidden;
+  }
+  .bar-fill {
+    height: 100%; border-radius: 99px;
+    background: linear-gradient(90deg, var(--primary), var(--secondary));
+    box-shadow: 0 0 12px var(--glow);
+    transition: width 0.6s ease;
+  }
+
+  /* Left mini oscilloscope */
+  .scope-box {
+    flex: 1; min-height: 84px;
+    border: 1px solid rgba(34,211,238,0.16);
+    border-radius: 8px;
+    background: rgba(2, 10, 20, 0.58);
+    position: relative; overflow: hidden;
+  }
+  #scopeCanvas { width: 100%; height: 100%; display: block; }
+
+  .sys-foot {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+    font-size: 10px;
+  }
+  .stat-chip {
+    padding: 6px 8px; border-radius: 6px;
+    background: rgba(6, 28, 46, 0.62);
+    border: 1px solid rgba(34,211,238,0.18);
+    text-align: center;
+  }
+  .stat-chip b { color: var(--primary); font-size: 12px; display: block; text-shadow: 0 0 8px var(--glow); }
+  .stat-chip span { color: var(--muted); font-size: 8.5px; letter-spacing: 1px; }
+
+  /* Center interactive hit area over the glowing Arc-Reactor */
+  .center-zone {
+    height: 100%; display: flex; flex-direction: column;
+    align-items: center; justify-content: flex-end;
+    padding-bottom: 2px; cursor: pointer;
+    pointer-events: auto;
+  }
+  .title-plate {
+    text-align: center; pointer-events: none;
+    margin-bottom: 4px;
+  }
+  .title-plate h1 {
+    font-size: 24px; letter-spacing: 11px; font-weight: 700;
+    color: #e6fcff;
+    text-shadow: 0 0 18px var(--primary), 0 0 36px var(--glow);
+    margin-left: 11px;
+  }
+  .title-line {
+    width: 280px; height: 2px; margin: 6px auto 8px;
+    background: linear-gradient(90deg, transparent, var(--secondary), var(--primary), var(--secondary), transparent);
+    box-shadow: 0 0 14px var(--glow2);
+  }
+  .status-msg {
+    font-family: "Segoe UI", system-ui, sans-serif;
+    font-size: 14px; font-weight: 600; color: #f0fdff;
+    text-shadow: 0 0 12px rgba(0,0,0,0.9), 0 0 18px var(--glow);
+    max-width: 520px; min-height: 22px;
+  }
+  .last-heard {
+    font-size: 10px; color: #6fb2ca; letter-spacing: 0.8px;
+    margin-top: 3px; min-height: 14px;
+  }
+
+  /* Right panel: Live Neural Feed + Open Windows */
+  .feed-list {
+    flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 7px;
+    padding-right: 4px;
+  }
+  .feed-list::-webkit-scrollbar { width: 4px; }
+  .feed-list::-webkit-scrollbar-thumb { background: rgba(34,211,238,0.35); border-radius: 4px; }
+  .feed-row {
+    display: grid; grid-template-columns: 36px 42px 1fr; gap: 5px;
+    font-size: 10.5px; line-height: 1.3;
+    padding: 5px 7px; border-radius: 6px;
+    background: rgba(7, 26, 44, 0.55);
+    border-left: 2px solid var(--primary);
+    animation: slideIn 0.25s ease;
+  }
+  @keyframes slideIn { from { opacity: 0; transform: translateX(10px); } to { opacity: 1; transform: translateX(0); } }
+  .f-time { color: var(--muted); font-size: 9px; }
+  .f-tag { font-weight: 700; font-size: 9.5px; }
+  .f-tag.CMD, .f-tag.MOD, .f-tag.UI { color: var(--secondary); }
+  .f-tag.AI { color: #10b981; }
+  .f-tag.TYP { color: #38bdf8; }
+  .f-tag.SYS, .f-tag.MEM, .f-tag.MIC { color: #7cc9e2; }
+  .f-msg { color: #dff8ff; word-break: break-word; }
+
+  .win-list {
+    border-top: 1px solid rgba(34,211,238,0.16);
+    padding-top: 8px; display: flex; flex-direction: column; gap: 4px;
+    max-height: 118px; overflow-y: auto;
+  }
+  .win-btn {
+    background: rgba(6, 28, 48, 0.58);
+    border: 1px solid rgba(34,211,238,0.18);
+    color: #bfefff; border-radius: 5px;
+    padding: 4px 8px; font-size: 10px; text-align: left;
+    cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    transition: all 0.16s ease;
+  }
+  .win-btn:hover {
+    border-color: var(--secondary); color: #fff;
+    background: rgba(245,158,11,0.16);
+    box-shadow: 0 0 12px rgba(245,158,11,0.28);
+  }
+
+  /* Bottom dock + quick command input */
+  .bottom {
+    display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 9px;
+  }
+  .dock { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  .btn {
+    background: rgba(7, 26, 44, 0.86);
+    border: 1px solid rgba(34, 211, 238, 0.34);
+    color: #d6f7ff;
+    padding: 7px 14px; border-radius: 7px;
+    font-family: inherit; font-size: 10px; font-weight: 700; letter-spacing: 1.5px;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+    box-shadow: inset 0 0 10px rgba(34,211,238,0.06);
+  }
+  .btn:hover {
+    border-color: var(--secondary); color: #fff;
+    background: rgba(245, 158, 11, 0.18);
+    box-shadow: 0 0 18px var(--glow2);
+    transform: translateY(-1px);
+  }
+  .btn.active {
+    border-color: #f59e0b; color: #fde047;
+    background: rgba(245, 158, 11, 0.25);
+    box-shadow: 0 0 18px rgba(245, 158, 11, 0.55);
+  }
+  .btn.danger:hover {
+    border-color: #fb7185; background: rgba(251,113,133,0.18); box-shadow: 0 0 16px rgba(251,113,133,0.4);
+  }
+
+  .cmd-bar {
+    display: flex; gap: 8px; width: min(620px, 86vw);
+  }
+  .cmd-bar input {
+    flex: 1; background: rgba(4, 15, 28, 0.88);
+    border: 1px solid rgba(34, 211, 238, 0.3); border-radius: 99px;
+    padding: 8px 18px; color: #ecfeff; font-family: inherit; font-size: 12px;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  .cmd-bar input:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 18px var(--glow);
+  }
+  .hint {
+    font-size: 9.5px; letter-spacing: 1.5px; color: var(--muted);
+  }
+</style>
+</head>
+<body>
+<canvas id="fxCanvas"></canvas>
+
+<div class="corner c-tl"></div>
+<div class="corner c-tr"></div>
+<div class="corner c-bl"></div>
+<div class="corner c-br"></div>
+
+<div class="hud">
+  <header class="topbar">
+    <div class="brand">
+      <span class="dot"></span>
+      <span id="brandLabel">D.A.R.L.I.N.G. // STANDBY</span>
+    </div>
+    <div class="clock" id="clock">--:--:-- • NET: LINKED</div>
+    <div class="top-actions">
+      <button class="btn" id="fsBtn" title="Toggle fullscreen">FULL</button>
+      <button class="btn danger" id="hideBtn" title="Hide & keep listening">SLEEP</button>
+    </div>
+  </header>
+
+  <main class="stage">
+    <!-- Left Telemetry Panel -->
+    <aside class="panel">
+      <div class="panel-head">
+        <span>SYSTEM TELEMETRY</span>
+        <span class="live-pill">LIVE</span>
+      </div>
+
+      <div class="gauges">
+        <div class="gauge">
+          <svg viewBox="0 0 80 80">
+            <circle class="g-track" cx="40" cy="40" r="31"></circle>
+            <circle class="g-arc" id="arcCpu" cx="40" cy="40" r="31" stroke="#22d3ee" stroke-dasharray="194.8" stroke-dashoffset="150"></circle>
+            <text class="g-val" id="txtCpu" x="40" y="42" text-anchor="middle">0%</text>
+            <text class="g-lbl" x="40" y="55" text-anchor="middle">CPU</text>
+          </svg>
+          <div class="g-sub">CORE</div>
+        </div>
+        <div class="gauge">
+          <svg viewBox="0 0 80 80">
+            <circle class="g-track" cx="40" cy="40" r="31"></circle>
+            <circle class="g-arc" id="arcRam" cx="40" cy="40" r="31" stroke="#f59e0b" stroke-dasharray="194.8" stroke-dashoffset="80"></circle>
+            <text class="g-val" id="txtRam" x="40" y="42" text-anchor="middle">0%</text>
+            <text class="g-lbl" x="40" y="55" text-anchor="middle">RAM</text>
+          </svg>
+          <div class="g-sub" id="subRam">-- GB</div>
+        </div>
+        <div class="gauge">
+          <svg viewBox="0 0 80 80">
+            <circle class="g-track" cx="40" cy="40" r="31"></circle>
+            <circle class="g-arc" id="arcBat" cx="40" cy="40" r="31" stroke="#10b981" stroke-dasharray="194.8" stroke-dashoffset="60"></circle>
+            <text class="g-val" id="txtBat" x="40" y="42" text-anchor="middle">--%</text>
+            <text class="g-lbl" x="40" y="55" text-anchor="middle">PWR</text>
+          </svg>
+          <div class="g-sub" id="subBat">BAT</div>
+        </div>
+      </div>
+
+      <div class="metric-row">
+        <div class="metric-top">
+          <span style="color:var(--muted)">STORAGE</span>
+          <span id="txtDisk">-- GB FREE</span>
+        </div>
+        <div class="bar-bg"><div class="bar-fill" id="barDisk" style="width:30%"></div></div>
+      </div>
+
+      <div class="scope-box">
+        <canvas id="scopeCanvas"></canvas>
+      </div>
+
+      <div class="sys-foot">
+        <div class="stat-chip"><b id="statWins">0</b><span>OPEN WINDOWS</span></div>
+        <div class="stat-chip"><b id="statMem">0</b><span>SAVED FACTS</span></div>
+        <div class="stat-chip"><b id="statTaught">0</b><span>TAUGHT CMDS</span></div>
+        <div class="stat-chip"><b style="color:#10b981">21</b><span>PC TOOLS</span></div>
+      </div>
+    </aside>
+
+    <!-- Center glowing Arc-Reactor hit zone -->
+    <section class="center-zone" id="orbHit" title="Click to wake or interrupt current task">
+      <div class="title-plate">
+        <h1>D·A·R·L·I·N·G</h1>
+        <div class="title-line"></div>
+        <div class="status-msg" id="statusMsg">Awaiting voice command — Say 'Wake up' or 'Hey Darling'</div>
+        <div class="last-heard" id="lastHeard"></div>
+      </div>
+    </section>
+
+    <!-- Right Live Neural Feed + Open Windows -->
+    <aside class="panel">
+      <div class="panel-head">
+        <span>NEURAL FEED</span>
+        <span class="live-pill">SYNCED</span>
+      </div>
+      <div class="feed-list" id="feedList"></div>
+      <div class="panel-head" style="padding-top:4px;font-size:9.5px">
+        <span>ACTIVE WINDOWS</span>
+        <span style="color:var(--muted);font-size:8.5px">CLICK TO FOCUS</span>
+      </div>
+      <div class="win-list" id="winList"></div>
+    </aside>
+  </main>
+
+  <footer class="bottom">
+    <div class="dock">
+      <button class="btn" data-act="screenshot">SCREENSHOT</button>
+      <button class="btn" data-act="tabs">ALL TABS</button>
+      <button class="btn" data-act="typing" id="typeBtn">TYPING</button>
+      <button class="btn" data-act="mute">MUTE</button>
+      <button class="btn" data-act="stop">LEAVE IT</button>
+      <button class="btn danger" data-act="sleep">SLEEP</button>
+    </div>
+    <form class="cmd-bar" id="cmdForm">
+      <input id="cmdInput" type="text" placeholder="Type a command for Darling or just speak ('Wake up' / 'Hey Darling')..." autocomplete="off" />
+      <button class="btn" type="submit">SEND</button>
+    </form>
+    <div class="hint">VOICE: 'WAKE UP' / 'HEY DARLING'  •  'LEAVE IT'  •  'START TYPING'  •  'GO TO SLEEP'</div>
+  </footer>
+</div>
+
+<script>
+const PALETTES = {
+  sleeping:  { label: "STANDBY",      p: "#0ea5e9", s: "#f59e0b", g: "rgba(14,165,233,0.55)",  g2: "rgba(245,158,11,0.45)", spd: 0.60 },
+  listening: { label: "LISTENING",    p: "#10b981", s: "#22d3ee", g: "rgba(16,185,129,0.68)",  g2: "rgba(34,211,238,0.55)", spd: 1.55 },
+  typing:    { label: "TYPING MODE",  p: "#f59e0b", s: "#fde047", g: "rgba(245,158,11,0.68)",  g2: "rgba(253,224,71,0.50)", spd: 1.30 },
+  thinking:  { label: "PROCESSING",   p: "#f59e0b", s: "#38bdf8", g: "rgba(245,158,11,0.72)",  g2: "rgba(56,189,248,0.58)", spd: 2.35 },
+  speaking:  { label: "TRANSMITTING", p: "#22d3ee", s: "#f59e0b", g: "rgba(34,211,238,0.75)",  g2: "rgba(245,158,11,0.62)", spd: 2.05 },
+};
+
+let appState = "sleeping";
+let netOk = true;
+let lastPingSeq = -1;
+let pingR = 0;
+let boot = 0.05;
+let t = 0;
+let lastFeedKey = "";
+let lastWinKey = "";
+
+const fx = document.getElementById("fxCanvas");
+const ctx = fx.getContext("2d");
+const sc = document.getElementById("scopeCanvas");
+const sctx = sc.getContext("2d");
+
+// Lightweight particle field (ZERO per-frame shadowBlur — uses fast pre-baked glow sprites!)
+const particles = Array.from({ length: 42 }, () => ({
+  angle: Math.random() * Math.PI * 2,
+  radius: 170 + Math.random() * 440,
+  yOff: (Math.random() - 0.5) * 320,
+  speed: (0.002 + Math.random() * 0.005) * (Math.random() < 0.5 ? 1 : -1),
+  size: 1.4 + Math.random() * 2.2,
+  gold: Math.random() < 0.35,
+  alpha: 0.35 + Math.random() * 0.55,
+}));
+
+// Pre-bake tiny glow sprite canvases ONCE (replaces thousands of expensive Gaussian blurs/sec!)
+function makeGlowSprite(hex) {
+  const c = document.createElement("canvas");
+  c.width = 32; c.height = 32;
+  const g = c.getContext("2d");
+  const rg = g.createRadialGradient(16, 16, 1, 16, 16, 15);
+  rg.addColorStop(0, "#ffffff");
+  rg.addColorStop(0.28, hex);
+  rg.addColorStop(1, "rgba(0,0,0,0)");
+  g.fillStyle = rg;
+  g.fillRect(0, 0, 32, 32);
+  return c;
+}
+const spriteCache = {};
+function getSprite(hex) {
+  if (!spriteCache[hex]) spriteCache[hex] = makeGlowSprite(hex);
+  return spriteCache[hex];
+}
+
+// Fast 2-pass additive neon stroke (identical visual bloom, ~50x faster than shadowBlur!)
+function glowArc(x, y, r, a0, a1, col, w) {
+  ctx.lineWidth = w * 2.6;
+  ctx.strokeStyle = col;
+  ctx.globalAlpha = 0.22;
+  ctx.beginPath(); ctx.arc(x, y, r, a0, a1); ctx.stroke();
+  ctx.lineWidth = w;
+  ctx.globalAlpha = 0.95;
+  ctx.beginPath(); ctx.arc(x, y, r, a0, a1); ctx.stroke();
+  ctx.globalAlpha = 1;
+}
+
+// Cache the static background grid on an offscreen canvas so we draw it in 1 blit!
+const gridCanvas = document.createElement("canvas");
+const gctx = gridCanvas.getContext("2d");
+
+function resize() {
+  const dpr = 1; // crisp & 2.25x faster on high-DPI laptops
+  const W = window.innerWidth;
+  const H = window.innerHeight;
+  fx.width = W * dpr;
+  fx.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  gridCanvas.width = W;
+  gridCanvas.height = H;
+  gctx.clearRect(0, 0, W, H);
+  gctx.strokeStyle = "rgba(14, 90, 125, 0.14)";
+  gctx.lineWidth = 1;
+  const cx = W / 2, cy = H * 0.355;
+  for (let x = cx % 56; x < W; x += 56) {
+    gctx.beginPath(); gctx.moveTo(x, 0); gctx.lineTo(x, H); gctx.stroke();
+  }
+  for (let y = cy % 56; y < H; y += 56) {
+    gctx.beginPath(); gctx.moveTo(0, y); gctx.lineTo(W, y); gctx.stroke();
+  }
+
+  const r = sc.getBoundingClientRect();
+  sc.width = Math.max(100, Math.floor(r.width));
+  sc.height = Math.max(60, Math.floor(r.height));
+  sctx.setTransform(1, 0, 0, 1, 0, 0);
+}
+window.addEventListener("resize", resize);
+resize();
+
+function applyTheme(st) {
+  const pal = PALETTES[st] || PALETTES.sleeping;
+  document.documentElement.style.setProperty("--primary", pal.p);
+  document.documentElement.style.setProperty("--secondary", pal.s);
+  document.documentElement.style.setProperty("--glow", pal.g);
+  document.documentElement.style.setProperty("--glow2", pal.g2);
+  document.getElementById("brandLabel").textContent = `D.A.R.L.I.N.G. // ${pal.label}`;
+}
+
+let frameCount = 0;
+function drawFrame() {
+  const W = window.innerWidth;
+  const H = window.innerHeight;
+  const cx = W / 2;
+  const cy = H * 0.355;
+  const pal = PALETTES[appState] || PALETTES.sleeping;
+  const active = appState !== "sleeping";
+  frameCount++;
+
+  t += 0.016 * pal.spd;
+  boot = Math.min(1, boot + 0.032);
+  const s = (0.28 + 0.72 * (1 - Math.pow(1 - boot, 3))) * Math.min(0.98, Math.min(W / 1220, H / 760) * 0.96);
+
+  ctx.clearRect(0, 0, W, H);
+  // Single blit cached background grid
+  ctx.drawImage(gridCanvas, 0, 0);
+
+  // Fast additive neon bloom mode (ZERO shadowBlur!)
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+
+  const breathe = (Math.sin(t * 2.1) + 1) * 0.5;
+  const aura = ctx.createRadialGradient(cx, cy, 8 * s, cx, cy, (225 + breathe * 24) * s);
+  aura.addColorStop(0, pal.p + "55");
+  aura.addColorStop(0.32, pal.p + "22");
+  aura.addColorStop(0.65, pal.s + "14");
+  aura.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = aura;
+  ctx.beginPath(); ctx.arc(cx, cy, 245 * s, 0, Math.PI * 2); ctx.fill();
+
+  // Pre-baked glowing particle sprites (ultra-fast drawImage!)
+  const spP = getSprite(pal.p);
+  const spS = getSprite(pal.s);
+  for (const p of particles) {
+    p.angle += p.speed * (active ? 1.4 : 0.7);
+    const px = cx + Math.cos(p.angle) * p.radius * 0.85 * s;
+    const py = cy + Math.sin(p.angle) * (p.radius * 0.28 + 30) * s + p.yOff * 0.45;
+    const sz = p.size * 6;
+    ctx.globalAlpha = p.alpha * (0.6 + 0.4 * Math.sin(t * 2 + p.angle * 3));
+    ctx.drawImage(p.gold ? spS : spP, px - sz / 2, py - sz / 2, sz, sz);
+  }
+  ctx.globalAlpha = 1;
+
+  // Expanding voice ping ripple
+  if (pingR > 0) {
+    glowArc(cx, cy, pingR * s, 0, Math.PI * 2, pal.s, 2.4);
+    pingR += 7.5;
+    if (pingR > 255) pingR = 0;
+  }
+
+  // Sweeping radar cone
+  const radDeg = t * 1.1;
+  ctx.fillStyle = pal.p + "18";
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.arc(cx, cy, 174 * s, radDeg, radDeg + 0.52);
+  ctx.closePath();
+  ctx.fill();
+
+  // Back half of 3D tilted orbital torus
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(-0.22);
+  ctx.strokeStyle = pal.s;
+  ctx.globalAlpha = 0.20;
+  ctx.lineWidth = 6 * s;
+  ctx.beginPath(); ctx.ellipse(0, 0, 186 * s, 46 * s, 0, Math.PI, Math.PI * 2); ctx.stroke();
+  ctx.globalAlpha = 0.62;
+  ctx.lineWidth = 2.0 * s;
+  ctx.beginPath(); ctx.ellipse(0, 0, 186 * s, 46 * s, 0, Math.PI, Math.PI * 2); ctx.stroke();
+  ctx.restore();
+  ctx.globalAlpha = 1;
+
+  // Outer 60-tick precision compass ring (fast batched strokes)
+  const rTick = 166 * s;
+  ctx.lineWidth = 1.6;
+  for (let i = 0; i < 60; i++) {
+    const ang = (i * 6) * Math.PI / 180 + t * 0.14;
+    const major = i % 5 === 0;
+    const rIn = rTick - (major ? 13 : 6) * s;
+    ctx.strokeStyle = i % 15 === 0 ? pal.s : (major ? pal.p : "rgba(34,211,238,0.28)");
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(ang) * rIn, cy + Math.sin(ang) * rIn);
+    ctx.lineTo(cx + Math.cos(ang) * rTick, cy + Math.sin(ang) * rTick);
+    ctx.stroke();
+  }
+
+  // Thick glowing segmented Mark-VII gold & cyan arcs (2-pass fast bloom!)
+  ctx.lineCap = "round";
+  const ringDefs = [
+    { r: 145, w: 6.0, spd: 0.72, col: pal.s, segs: [[0, 1.15], [1.65, 2.75], [3.4, 4.95], [5.35, 5.95]] },
+    { r: 131, w: 2.8, spd: -1.10, col: pal.p, segs: [[0.2, 1.7], [2.2, 3.6], [4.1, 5.5]] },
+    { r: 114, w: 4.8, spd: 1.35, col: pal.p, segs: [[0, 1.4], [2.05, 3.35], [4.0, 5.2]] },
+    { r: 95,  w: 2.5, spd: -1.75, col: pal.s, segs: [[0.4, 1.9], [2.7, 4.3], [4.9, 5.8]] },
+    { r: 77,  w: 3.0, spd: 1.90, col: "#cffafe", segs: [[0, 1.0], [1.8, 3.1], [3.9, 5.1]] },
+  ];
+  for (const ring of ringDefs) {
+    for (const [a0, a1] of ring.segs) {
+      glowArc(cx, cy, ring.r * s, a0 + t * ring.spd, a1 + t * ring.spd, ring.col, ring.w * s);
+    }
+  }
+
+  // Rotating hexagon lattice
+  ctx.strokeStyle = pal.p + "55";
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  for (let i = 0; i <= 6; i++) {
+    const a = i * (Math.PI / 3) - t * 0.45;
+    const hx = cx + Math.cos(a) * 65 * s;
+    const hy = cy + Math.sin(a) * 65 * s;
+    if (i === 0) ctx.moveTo(hx, hy); else ctx.lineTo(hx, hy);
+  }
+  ctx.stroke();
+
+  // Turbine radial core spokes
+  for (let i = 0; i < 12; i++) {
+    const a = i * (Math.PI / 6) + t * 0.55;
+    ctx.strokeStyle = i % 3 === 0 ? pal.s : pal.p;
+    ctx.lineWidth = (i % 3 === 0 ? 2.4 : 1.2) * s;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * (36 + breathe * 4) * s, cy + Math.sin(a) * (36 + breathe * 4) * s);
+    ctx.lineTo(cx + Math.cos(a) * (57 + breathe * 5) * s, cy + Math.sin(a) * (57 + breathe * 5) * s);
+    ctx.stroke();
+  }
+
+  // Incandescent pulsing Arc-Reactor core flare (zero shadowBlur!)
+  const coreR = (30 + breathe * (active ? 8 : 3.5)) * s;
+  const coreGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, coreR * 1.55);
+  coreGrad.addColorStop(0, "#ffffff");
+  coreGrad.addColorStop(0.26, "#e0faff");
+  coreGrad.addColorStop(0.52, pal.p);
+  coreGrad.addColorStop(0.80, pal.s + "66");
+  coreGrad.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = coreGrad;
+  ctx.beginPath(); ctx.arc(cx, cy, coreR * 1.55, 0, Math.PI * 2); ctx.fill();
+
+  // Front half of 3D tilted orbital torus + glowing beacon sprite
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(-0.22);
+  ctx.strokeStyle = pal.s;
+  ctx.globalAlpha = 0.24;
+  ctx.lineWidth = 7 * s;
+  ctx.beginPath(); ctx.ellipse(0, 0, 186 * s, 46 * s, 0, 0, Math.PI); ctx.stroke();
+  ctx.globalAlpha = 0.96;
+  ctx.lineWidth = 2.4 * s;
+  ctx.beginPath(); ctx.ellipse(0, 0, 186 * s, 46 * s, 0, 0, Math.PI); ctx.stroke();
+  ctx.globalAlpha = 1;
+  const bx = Math.cos(t * 2.1) * 186 * s;
+  const by = Math.sin(t * 2.1) * 46 * s;
+  ctx.drawImage(spS, bx - 16 * s, by - 16 * s, 32 * s, 32 * s);
+  ctx.restore();
+
+  // Fast glowing curved frequency spectrum between reactor and D·A·R·L·I·N·G title
+  const specY = cy + 196 * s;
+  const bars = 45;
+  const gap = 11.5 * s;
+  ctx.lineCap = "round";
+  for (let i = 0; i < bars; i++) {
+    const norm = (i - (bars - 1) / 2) / ((bars - 1) / 2);
+    const env = Math.max(0.18, 1 - Math.abs(norm) * 0.82);
+    const wave = appState === "speaking"
+      ? (6 + 26 * Math.abs(Math.sin(t * 4.5 + i * 0.5))) * env
+      : appState === "listening"
+      ? (5 + 20 * Math.abs(Math.sin(t * 3.1 + i * 0.45))) * env
+      : appState === "thinking"
+      ? (5 + 22 * ((Math.sin(t * 3.8 - i * 0.4) + 1) / 2)) * env
+      : (4 + 7 * Math.abs(Math.sin(t * 1.4 + i * 0.35))) * env;
+    const bx = cx + (i - (bars - 1) / 2) * gap;
+    const curveDrop = norm * norm * 14 * s;
+    const col = i % 5 === 0 ? pal.s : pal.p;
+    ctx.strokeStyle = col;
+    ctx.globalAlpha = 0.24;
+    ctx.lineWidth = 8 * s;
+    ctx.beginPath();
+    ctx.moveTo(bx, specY - curveDrop - wave * s * 0.6);
+    ctx.lineTo(bx, specY - curveDrop + wave * s * 0.6);
+    ctx.stroke();
+    ctx.globalAlpha = 0.96;
+    ctx.lineWidth = 3.4 * s;
+    ctx.beginPath();
+    ctx.moveTo(bx, specY - curveDrop - wave * s * 0.6);
+    ctx.lineTo(bx, specY - curveDrop + wave * s * 0.6);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+
+  // Oscilloscope updated every other frame (ultra light!)
+  if (frameCount % 2 === 0) {
+    const sw = sc.width;
+    const sh = sc.height;
+    sctx.clearRect(0, 0, sw, sh);
+    sctx.strokeStyle = "rgba(34,211,238,0.14)";
+    sctx.lineWidth = 1;
+    sctx.beginPath(); sctx.moveTo(0, sh / 2); sctx.lineTo(sw, sh / 2); sctx.stroke();
+    const ampScale = active ? 0.36 : 0.14;
+    for (const [col, mult, phaseOff, lw] of [[pal.s, 0.72, 1.3, 1.6], [pal.p, 1.0, 0, 2.2]]) {
+      sctx.strokeStyle = col;
+      sctx.lineWidth = lw;
+      sctx.beginPath();
+      for (let x = 0; x <= sw; x += 6) {
+        const y = sh / 2 + Math.sin(x * 0.045 + t * 5.2 + phaseOff) * Math.cos(x * 0.014 - t * 2.1) * sh * ampScale * mult;
+        if (x === 0) sctx.moveTo(x, y); else sctx.lineTo(x, y);
+      }
+      sctx.stroke();
+    }
+  }
+
+  requestAnimationFrame(drawFrame);
+}
+
+function setArc(id, pct) {
+  const C = 194.8;
+  const clamped = Math.max(0, Math.min(100, pct || 0));
+  document.getElementById(id).style.strokeDashoffset = (C * (1 - clamped / 100)).toFixed(1);
+}
+
+function updateClock() {
+  const d = new Date();
+  const s = d.toLocaleDateString("en-GB", { weekday: "short", day: "2-digit", month: "short", year: "numeric" }).toUpperCase();
+  const tm = d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  document.getElementById("clock").textContent = `${s}  •  ${tm}  •  ${netOk ? "NET: LINKED" : "NET: OFFLINE"}`;
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+async function postAction(action, extra = {}) {
+  try {
+    await fetch("/api/action", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action, ...extra }),
+    });
+  } catch {}
+}
+
+async function pollState() {
+  try {
+    const res = await fetch("/api/state", { cache: "no-store" });
+    if (!res.ok) return;
+    const data = await res.json();
+
+    if (data.state !== appState) {
+      appState = data.state;
+      applyTheme(appState);
+    }
+    if (data.ping_seq !== lastPingSeq) {
+      if (lastPingSeq !== -1) pingR = 46;
+      lastPingSeq = data.ping_seq;
+    }
+
+    document.getElementById("statusMsg").textContent = data.status_text || "";
+    document.getElementById("lastHeard").textContent = data.last_heard ? `LAST VOICE: "${data.last_heard}"` : "";
+    document.getElementById("typeBtn").classList.toggle("active", Boolean(data.typing_mode));
+
+    const st = data.stats || {};
+    netOk = Boolean(st.net_ok);
+    setArc("arcCpu", st.cpu_pct);
+    document.getElementById("txtCpu").textContent = `${st.cpu_pct || 0}%`;
+    setArc("arcRam", st.ram_pct);
+    document.getElementById("txtRam").textContent = `${st.ram_pct || 0}%`;
+    document.getElementById("subRam").textContent = st.ram_gb || "--";
+    setArc("arcBat", st.bat_pct);
+    document.getElementById("txtBat").textContent = `${st.bat_pct ?? "--"}%`;
+    document.getElementById("subBat").textContent = st.ac ? "AC LINK" : "BATTERY";
+    document.getElementById("txtDisk").textContent = `${st.disk_free || 0}GB FREE (${st.disk_pct || 0}%)`;
+    document.getElementById("barDisk").style.width = `${st.disk_pct || 0}%`;
+    document.getElementById("statWins").textContent = st.wins ?? 0;
+    document.getElementById("statMem").textContent = st.mem_facts ?? 0;
+    document.getElementById("statTaught").textContent = st.mem_taught ?? 0;
+
+    // Update feed only when changed
+    const feedKey = JSON.stringify(data.feed || []);
+    if (feedKey !== lastFeedKey) {
+      lastFeedKey = feedKey;
+      const box = document.getElementById("feedList");
+      box.innerHTML = "";
+      (data.feed || []).slice(-12).forEach(([tm, tag, msg]) => {
+        const row = document.createElement("div");
+        row.className = "feed-row";
+        row.innerHTML = `<span class="f-time"></span><span class="f-tag ${tag}"></span><span class="f-msg"></span>`;
+        row.children[0].textContent = tm;
+        row.children[1].textContent = `[${tag}]`;
+        row.children[2].textContent = msg;
+        box.appendChild(row);
+      });
+      box.scrollTop = box.scrollHeight;
+    }
+
+    // Update clickable open windows list
+    const winKey = JSON.stringify(data.windows || []);
+    if (winKey !== lastWinKey) {
+      lastWinKey = winKey;
+      const wl = document.getElementById("winList");
+      wl.innerHTML = "";
+      (data.windows || []).slice(0, 6).forEach((title, idx) => {
+        const b = document.createElement("button");
+        b.className = "win-btn";
+        b.textContent = `${idx + 1}. ${title}`;
+        b.onclick = () => postAction("switch_window", { number: idx + 1 });
+        wl.appendChild(b);
+      });
+    }
+  } catch {}
+}
+setInterval(pollState, 600);
+pollState();
+
+document.getElementById("orbHit").addEventListener("click", () => {
+  pingR = 46;
+  postAction("toggle_orb");
+});
+document.getElementById("hideBtn").addEventListener("click", () => postAction("sleep"));
+document.getElementById("fsBtn").addEventListener("click", () => {
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+  else document.exitFullscreen?.();
+});
+document.querySelectorAll("[data-act]").forEach((btn) => {
+  btn.addEventListener("click", () => postAction(btn.dataset.act));
+});
+document.getElementById("cmdForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const inp = document.getElementById("cmdInput");
+  const val = inp.value.trim();
+  if (!val) return;
+  inp.value = "";
+  pingR = 46;
+  postAction("command", { text: val });
+});
+
+applyTheme("sleeping");
+requestAnimationFrame(drawFrame);
+</script>
+</body>
+</html>
